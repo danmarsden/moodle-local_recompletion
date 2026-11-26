@@ -170,8 +170,8 @@ class archived_assign_files extends base {
             ->add_joins($this->get_joins())
             ->set_type(column::TYPE_TEXT)
             ->add_fields(
-                "{$filesalias}.contextid, {$filesalias}.component, {$filesalias}.filearea, "
-                . "{$filesalias}.itemid, {$filesalias}.filepath, {$filesalias}.filename"
+                "{$filesalias}.filename, {$filesalias}.contextid, {$filesalias}.component,"
+                . " {$filesalias}.filearea, {$filesalias}.itemid, {$filesalias}.filepath"
             )
             ->set_is_sortable(true)
             ->add_callback(static function (?string $filename, stdClass $fileinfo): string {
