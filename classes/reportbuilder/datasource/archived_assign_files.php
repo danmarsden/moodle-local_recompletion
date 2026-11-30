@@ -49,32 +49,50 @@ class archived_assign_files extends datasource {
         $submissionsalias = $fileentity->get_table_alias('local_recompletion_as');
         $gradesalias = $fileentity->get_table_alias('local_recompletion_ag');
         $this->set_main_table('files', $filesalias);
-        $this->add_entity($fileentity
-            ->add_join(
-                "LEFT JOIN {local_recompletion_as} {$submissionsalias} ON "
-                . "{$submissionsalias}.id = {$filesalias}.itemid AND {$filesalias}.component = 'local_recompletion' AND "
-                . "{$filesalias}.filearea = 'submission_files'"
+        $this->add_entity($fileentity);
+        $this->add_base_condition_sql("{$filesalias}.filename <> '.'");
+
+        $this->add_join(<<<SQL
+            LEFT JOIN {local_recompletion_as} {$submissionsalias} ON
+            {$submissionsalias}.id = {$filesalias}.itemid
+            AND {$filesalias}.component = 'local_recompletion'
+            AND {$filesalias}.filearea = 'submission_files'
+        SQL);
+        $this->add_join(<<<SQL
+            LEFT JOIN {local_recompletion_ag} {$gradesalias} ON
+            {$gradesalias}.id = {$filesalias}.itemid
+            AND {$filesalias}.component = 'local_recompletion'
+            AND {$filesalias}.filearea IN ('feedback_files', 'download', 'readonlypages')
+        SQL);
+
+        $courseentity = new course();
+        $coursealias = $courseentity->get_table_alias('course');
+        $this->add_entity(
+            $courseentity->add_join(<<<SQL
+                LEFT JOIN {course} {$coursealias}
+                ON {$coursealias}.id = COALESCE(
+                    {$submissionsalias}.course,
+                    {$gradesalias}.course
+                )
+            SQL)
+        );
+
+        $coursecatentity = new course_category();
+        $coursecatalias = $coursecatentity->get_table_alias('course_categories');
+        $this->add_entity($coursecatentity->add_join(<<<SQL
+            LEFT JOIN {course_categories} {$coursecatalias}
+            ON {$coursecatalias}.id = {$coursealias}.category
+        SQL));
+
+        $userentity = new user();
+        $useralias = $userentity->get_table_alias('user');
+        $this->add_entity($userentity->add_join(<<<SQL
+            LEFT JOIN {user} {$useralias}
+            ON {$useralias}.id = COALESCE(
+                {$submissionsalias}.userid,
+                {$gradesalias}.userid
             )
-            ->add_join(
-                "LEFT JOIN {local_recompletion_ag} {$gradesalias} ON "
-                . "{$gradesalias}.id = {$filesalias}.itemid AND {$filesalias}.component = 'local_recompletion' AND "
-                . "{$filesalias}.filearea IN ('feedback_files', 'download', 'readonlypages')"
-            ));
-
-        $this->add_entity(
-            (new course())
-                ->add_join("JOIN {course} course ON course.id = COALESCE({$submissionsalias}.course, {$gradesalias}.course)")
-        );
-
-        $this->add_entity(
-            (new course_category())
-                ->add_join("JOIN {course_categories} course_categories ON course_categories.id = course.category")
-        );
-
-        $this->add_entity(
-            (new user())
-                ->add_join("JOIN {user} user ON user.id = COALESCE({$submissionsalias}.userid, {$gradesalias}.userid)")
-        );
+        SQL));
 
         $this->add_all_from_entities();
     }
