@@ -65,7 +65,6 @@ class archived_assign_files extends datasource {
             AND {$filesalias}.filearea IN ('feedback_files', 'download', 'readonlypages')
         SQL);
 
-
         $courseentity = new course();
         $coursealias = $courseentity->get_table_alias('course');
         $this->add_entity(
