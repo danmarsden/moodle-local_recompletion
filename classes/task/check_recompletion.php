@@ -300,11 +300,13 @@ class check_recompletion extends \core\task\scheduled_task {
             // If user has a completion record, notify user.
             if ($config->recompletionnotify == 'completed') {
                 $this->notify_user($userid, $course, $config);
-            } else if ($config->recompletionnotify == 'enrolled') { // Active or suspended enrollment, notify user.
+            } else if ($config->recompletionnotify == 'enrolled') {
+                // Active or suspended enrollment, notify user.
                 if (is_enrolled($context, $userid)) {
                     $this->notify_user($userid, $course, $config);
                 }
-            } else if ($config->recompletionnotify == 'activeenrolled') { // Active enrollment only, notify user.
+            } else if ($config->recompletionnotify == 'activeenrolled') {
+                // Active enrollment only, notify user.
                 if (is_enrolled($context, $userid, '', true)) {
                     $this->notify_user($userid, $course, $config);
                 }
