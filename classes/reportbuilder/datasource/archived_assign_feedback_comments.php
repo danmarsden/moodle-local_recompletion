@@ -65,10 +65,19 @@ class archived_assign_feedback_comments extends datasource {
                 . "{$coursealias}.id = {$coursegradesalias}.course"
             ));
 
-        $userentity = new user();
-        $useralias = $userentity->get_table_alias('user');
-        $this->add_entity($userentity
-            ->add_join("JOIN {user} {$useralias} ON {$useralias}.id = {$commentsalias}.userid"));
+        $graderentity = (new user())
+            ->set_entity_title(new \lang_string('grader', 'local_recompletion'))
+            ->set_entity_name('grader');
+        $graderalias = $graderentity->get_table_alias('user');
+        $this->add_entity($graderentity
+            ->add_join("JOIN {user} {$graderalias} ON {$graderalias}.id = {$commentsalias}.userid"));
+
+        $learnerentity = (new user())
+            ->set_entity_title(new \lang_string('learner', 'local_recompletion'))
+            ->add_joins($comments->get_joins());
+        $learneralias = $learnerentity->get_table_alias('user');
+        $learnerentity->add_join("JOIN {user} {$learneralias} ON {$learneralias}.id = {$gradesalias}.userid");
+        $this->add_entity($learnerentity);
 
         $this->add_all_from_entities();
     }
