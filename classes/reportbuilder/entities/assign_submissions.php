@@ -19,6 +19,7 @@ namespace local_recompletion\reportbuilder\entities;
 use core_reportbuilder\local\entities\base;
 use core_reportbuilder\local\helpers\format;
 use core_reportbuilder\local\report\column;
+use local_recompletion\local\reportformat;
 use core_renderer;
 use html_writer;
 use lang_string;
@@ -126,6 +127,7 @@ class assign_submissions extends base {
             ->add_joins($this->get_joins())
             ->set_type(column::TYPE_INTEGER)
             ->add_field("{$alias}.attemptnumber")
+            ->add_callback([reportformat::class, 'submission_attempt_number'])
             ->set_is_sortable(true);
 
         $columns[] = (new column(
