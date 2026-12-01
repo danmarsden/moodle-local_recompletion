@@ -21,6 +21,7 @@ use core_reportbuilder\local\filters\text;
 use core_reportbuilder\local\helpers\format;
 use core_reportbuilder\local\report\column;
 use core_reportbuilder\local\report\filter;
+use local_recompletion\local\reportformat;
 use core_renderer;
 use html_writer;
 use lang_string;
@@ -217,6 +218,7 @@ class archived_assign_files extends base {
             ->add_joins($this->get_joins())
             ->set_type(column::TYPE_INTEGER)
             ->add_field("COALESCE({$submissionsalias}.attemptnumber, {$gradesalias}.attemptnumber)", 'attemptnumber')
+            ->add_callback([reportformat::class, 'submission_attempt_number'])
             ->set_is_sortable(true);
 
         $columns[] = (new column(
