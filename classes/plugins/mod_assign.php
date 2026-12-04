@@ -281,7 +281,6 @@ class mod_assign {
                 'assignment' => $gradearchive->assignment,
                 'grade' => $gradearchive->id,
                 'userid' => $gradearchive->grader,
-                'mark' => $comment->mark ?? null,
                 'commenttext' => $comment->commenttext,
                 'commentformat' => $comment->commentformat,
                 'course' => $courseid,

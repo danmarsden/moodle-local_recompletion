@@ -1229,7 +1229,6 @@ function xmldb_local_recompletion_upgrade($oldversion) {
         $table->add_field('assignment', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
         $table->add_field('grade', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
         $table->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
-        $table->add_field('mark', XMLDB_TYPE_INTEGER, '10', null, null, null, null);
         $table->add_field('commenttext', XMLDB_TYPE_TEXT, null, null, XMLDB_NOTNULL, null, null);
         $table->add_field('commentformat', XMLDB_TYPE_INTEGER, '4', null, XMLDB_NOTNULL, null, '0');
         $table->add_field('course', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
@@ -1279,6 +1278,20 @@ function xmldb_local_recompletion_upgrade($oldversion) {
 
         // Recompletion savepoint reached.
         upgrade_plugin_savepoint(true, 2026101400, 'local', 'recompletion');
+    }
+
+    if ($oldversion < 2026101403) {
+        // Define field mark to be dropped from local_recompletion_afc.
+        $table = new xmldb_table('local_recompletion_afc');
+        $field = new xmldb_field('mark');
+
+        // Conditionally launch drop field mark.
+        if ($dbman->field_exists($table, $field)) {
+            $dbman->drop_field($table, $field);
+        }
+
+        // Recompletion savepoint reached.
+        upgrade_plugin_savepoint(true, 2026101403, 'local', 'recompletion');
     }
 
     return true;

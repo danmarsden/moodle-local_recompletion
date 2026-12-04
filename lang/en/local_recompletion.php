@@ -61,7 +61,6 @@ If archive is selected, assignment submissions and grades will be archived in th
 If the setting \'Update on grade change\' is used, when a teacher updates the grade inside an assignment activity and the user has already completed the course, their course completion date will be updated to use the date of the assignment grade change.';
 $string['assignevent'] = 'Update course completion on grade change';
 $string['assignfeedbackcommentformat'] = 'Feedback format';
-$string['assignfeedbackcommentmark'] = 'Mark reference';
 $string['assignfeedbackcommenttext'] = 'Feedback comment';
 $string['assigngrade'] = 'Grade';
 $string['assignpenalty'] = 'Penalty';
@@ -245,7 +244,6 @@ $string['privacy:metadata:local_recompletion_qr:complete'] = 'complete';
 $string['privacy:metadata:local_recompletion_qr:grade'] = 'Grade';
 $string['privacy:metadata:local_recompletion_qr:questionnaireid'] = 'Questionnaire id';
 $string['privacy:metadata:local_recompletion_qr:submitted'] = 'Submitted';
-$string['privacy:metadata:mark'] = 'The marking workflow record linked to the feedback comment.';
 $string['privacy:metadata:maxattempts'] = 'Max number of attempts';
 $string['privacy:metadata:overrideby'] = 'The user ID of the person who overrode the activity completion';
 $string['privacy:metadata:penalty'] = 'The penalty applied to this grade.';

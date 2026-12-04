@@ -134,16 +134,6 @@ class assign_feedback_comments extends base {
             ->set_is_sortable(true);
 
         $columns[] = (new column(
-            'mark',
-            new lang_string('assignfeedbackcommentmark', 'local_recompletion'),
-            $this->get_entity_name()
-        ))
-            ->add_joins($this->get_joins())
-            ->set_type(column::TYPE_INTEGER)
-            ->add_field("{$commentalias}.mark")
-            ->set_is_sortable(true);
-
-        $columns[] = (new column(
             'commenttext',
             new lang_string('assignfeedbackcommenttext', 'local_recompletion'),
             $this->get_entity_name()

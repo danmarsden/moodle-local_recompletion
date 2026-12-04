@@ -156,7 +156,7 @@ class backup_local_recompletion_plugin extends backup_local_plugin {
 
         $assignfeedbackcomments = new backup_nested_element('assignfeedbackcomments');
         $assignfeedbackcomment = new backup_nested_element('assignfeedbackcomment', ['id'], [
-            'assignment', 'grade', 'userid', 'mark', 'commenttext', 'commentformat', 'course']);
+            'assignment', 'grade', 'userid', 'commenttext', 'commentformat', 'course']);
 
         $recompletion->add_child($assignfeedbackcomments);
         $assignfeedbackcomments->add_child($assignfeedbackcomment);
