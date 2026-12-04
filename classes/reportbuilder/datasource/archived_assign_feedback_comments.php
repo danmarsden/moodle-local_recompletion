@@ -94,7 +94,6 @@ class archived_assign_feedback_comments extends datasource {
             'assign_feedback_comments:assignment',
             'assign_feedback_comments:grade',
             'assign_feedback_comments:attemptnumber',
-            'assign_feedback_comments:mark',
             'assign_feedback_comments:commenttext',
         ];
     }

@@ -129,7 +129,6 @@ class provider implements
             'assignment' => 'privacy:metadata:assignment',
             'grade' => 'privacy:metadata:grade',
             'userid' => 'privacy:metadata:userid',
-            'mark' => 'privacy:metadata:mark',
             'commenttext' => 'privacy:metadata:commenttext',
             'commentformat' => 'privacy:metadata:commentformat',
             'course' => 'privacy:metadata:course',
