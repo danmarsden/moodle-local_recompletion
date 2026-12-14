@@ -280,6 +280,16 @@ class check_recompletion extends \core\task\scheduled_task {
         // Archive and delete course completion.
         $this->reset_completions($userid, $course, $config);
 
+        // Let plugins fix up data that depends on the activity completion records that were just removed.
+        // For example mod_feedback recalculates completion when its responses are kept, so some activities may
+        // show as completed again straight after the reset because the data they depend on was not deleted.
+        foreach ($plugins as $plugin) {
+            $fqn = 'local_recompletion\\plugins\\' . $plugin;
+            if (method_exists($fqn, 'post_reset')) {
+                $fqn::post_reset($userid, $course, $config);
+            }
+        }
+
         // Delete current grade information.
         if ($config->deletegradedata) {
             if ($items = \grade_item::fetch_all(['courseid' => $course->id])) {
