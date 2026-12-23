@@ -51,6 +51,8 @@ class restore_local_recompletion_plugin extends restore_local_plugin {
         $paths[] = new restore_path_element('recompletion_sa', $elepath . '/scormattempts/scormattempt');
         $paths[] = new restore_path_element('recompletion_ssv', $elepath . '/scormtracks/sco_track');
         $paths[] = new restore_path_element('recompletion_cha', $elepath . '/choiceanswers/choiceanswer');
+        $paths[] = new restore_path_element('recompletion_fbc', $elepath . '/feedbackcompleteds/feedbackcompleted');
+        $paths[] = new restore_path_element('recompletion_fbv', $elepath . '/feedbackvalues/feedbackvalue');
         $paths[] = new restore_path_element('recompletion_afc', $elepath . '/assignfeedbackcomments/assignfeedbackcomment');
         $paths[] = new restore_path_element('recompletion_asc', $elepath . '/assignsubmissioncomments/assignsubmissioncomment');
         $paths[] = new restore_path_element('recompletion_hvp', $elepath . '/hvpattempts/hvpattempt');
@@ -271,6 +273,43 @@ class restore_local_recompletion_plugin extends restore_local_plugin {
     }
 
     /**
+     * Process local_recompletion_fbc table.
+     * @param stdClass $data
+     */
+    public function process_recompletion_fbc($data) {
+        global $DB;
+
+        $data = (object) $data;
+        $oldid = $data->id;
+        $data->course = $this->task->get_courseid();
+        $data->userid = $this->get_mappingid('user', $data->userid);
+
+        $newid = $DB->insert_record('local_recompletion_fbc', $data);
+        // The mapping is used to link the answers, and to find the rows added by this restore afterwards.
+        $this->set_mapping('local_recompletion_fbc', $oldid, $newid);
+    }
+
+    /**
+     * Process local_recompletion_fbv table.
+     * @param stdClass $data
+     */
+    public function process_recompletion_fbv($data) {
+        global $DB;
+
+        $data = (object) $data;
+        $oldid = $data->id;
+        $data->completed = $this->get_mappingid('local_recompletion_fbc', $data->completed);
+        if (empty($data->completed)) {
+            // The archived response is not part of this backup.
+            return;
+        }
+        $data->course = $this->task->get_courseid();
+
+        $newid = $DB->insert_record('local_recompletion_fbv', $data);
+        $this->set_mapping('local_recompletion_fbv', $oldid, $newid);
+    }
+
+    /**
      * Process local_recompletion_hvp table.
      * @param stdClass $data
      */
@@ -465,6 +504,36 @@ class restore_local_recompletion_plugin extends restore_local_plugin {
             $DB->update_record('local_recompletion_cha', $rc);
         }
         $rcm->close();
+
+        // Fix feedback responses, only the rows added by this restore. Archived rows that were already in the course
+        // use ids of this site and must not be remapped.
+        $restoreid = $this->get_restoreid();
+        $fbcids = $DB->get_fieldset_select(
+            'backup_ids_temp',
+            'newitemid',
+            'backupid = ? AND itemname = ?',
+            [$restoreid, 'local_recompletion_fbc']
+        );
+        foreach ($fbcids as $fbcid) {
+            $rc = $DB->get_record('local_recompletion_fbc', ['id' => $fbcid]);
+            if ($rc) {
+                $rc->feedback = $this->get_mappingid('feedback', $rc->feedback);
+                $DB->update_record('local_recompletion_fbc', $rc);
+            }
+        }
+        $fbvids = $DB->get_fieldset_select(
+            'backup_ids_temp',
+            'newitemid',
+            'backupid = ? AND itemname = ?',
+            [$restoreid, 'local_recompletion_fbv']
+        );
+        foreach ($fbvids as $fbvid) {
+            $rc = $DB->get_record('local_recompletion_fbv', ['id' => $fbvid]);
+            if ($rc) {
+                $rc->item = $this->get_mappingid('feedback_item', $rc->item);
+                $DB->update_record('local_recompletion_fbv', $rc);
+            }
+        }
 
         // Fix hvp attempts.
         $rcm = $DB->get_recordset('local_recompletion_hvp', ['course' => $this->task->get_courseid()]);
