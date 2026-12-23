@@ -222,6 +222,28 @@ class backup_local_recompletion_plugin extends backup_local_plugin {
         }
         $choiceanswer->annotate_ids('user', 'userid');
 
+        // Now deal with feedback archive tables.
+        $feedbackcompleteds = new backup_nested_element('feedbackcompleteds');
+        $feedbackcompleted = new backup_nested_element('feedbackcompleted', ['id'], [
+            'originalcompletedid', 'feedback', 'userid', 'timemodified', 'random_response',
+            'anonymous_response', 'courseid']);
+
+        $recompletion->add_child($feedbackcompleteds);
+        $feedbackcompleteds->add_child($feedbackcompleted);
+
+        $feedbackvalues = new backup_nested_element('feedbackvalues');
+        $feedbackvalue = new backup_nested_element('feedbackvalue', ['id'], [
+            'course_id', 'item', 'completed', 'tmp_completed', 'value', 'itemname']);
+
+        $recompletion->add_child($feedbackvalues);
+        $feedbackvalues->add_child($feedbackvalue);
+
+        if ($usercompletion) {
+            $feedbackcompleted->set_source_table('local_recompletion_fbc', ['course' => backup::VAR_COURSEID]);
+            $feedbackvalue->set_source_table('local_recompletion_fbv', ['course' => backup::VAR_COURSEID]);
+        }
+        $feedbackcompleted->annotate_ids('user', 'userid');
+
         // Now deal with hvp archive tables.
         $hvpattempts = new backup_nested_element('hvpattempts');
         $hvpattempt = new backup_nested_element('hvpattempt', ['id'], [
