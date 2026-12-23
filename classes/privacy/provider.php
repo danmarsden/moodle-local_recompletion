@@ -192,6 +192,7 @@ class provider implements
 
         $collection->add_database_table('local_recompletion_fbv', [
             'item' => 'privacy:metadata:local_recompletion_fbv:item',
+            'itemname' => 'privacy:metadata:local_recompletion_fbv:itemname',
             'value' => 'privacy:metadata:local_recompletion_fbv:value',
         ], 'privacy:metadata:local_recompletion_fbv');
 
@@ -421,7 +422,7 @@ class provider implements
                 $context = \context_course::instance($record->course);
                 $values = $DB->get_records('local_recompletion_fbv', [
                     'course' => $record->course,
-                    'completed' => $record->originalcompletedid,
+                    'completed' => $record->id,
                 ]);
                 $record->values = array_values($values);
                 writer::with_context($context)->export_data(
@@ -638,7 +639,7 @@ class provider implements
             $DB->delete_records('local_recompletion_cha', $params);
             $DB->delete_records_select(
                 'local_recompletion_fbv',
-                'course = :course AND completed IN (SELECT originalcompletedid FROM {local_recompletion_fbc}
+                'course = :course AND completed IN (SELECT id FROM {local_recompletion_fbc}
                                                      WHERE userid = :userid AND course = :course2)',
                 $params + ['course2' => $courseid]
             );
@@ -1079,23 +1080,14 @@ class provider implements
                   WHERE ctx.id = :contextid AND rc.userid $insql";
         $DB->delete_records_select('local_recompletion_cha', "id $sql", $params);
 
-        $sql = "SELECT rc.originalcompletedid
-                  FROM {local_recompletion_fbc} rc
-                  JOIN {course} c ON rc.course = c.id
-                  JOIN {context} ctx ON c.id = ctx.instanceid AND ctx.contextlevel = :contextlevel
-                  WHERE ctx.id = :contextid AND rc.userid $insql";
-        $DB->delete_records_select(
-            'local_recompletion_fbv',
-            "course = :fbvcourse AND completed IN ($sql)",
-            $params + ['fbvcourse' => $context->instanceid]
-        );
-
         $sql = "SELECT rc.id
                   FROM {local_recompletion_fbc} rc
                   JOIN {course} c ON rc.course = c.id
                   JOIN {context} ctx ON c.id = ctx.instanceid AND ctx.contextlevel = :contextlevel
                   WHERE ctx.id = :contextid AND rc.userid $insql";
-        $DB->delete_records_select('local_recompletion_fbc', "id $sql", $params);
+        // Delete the answers first, they are found through the archived responses.
+        $DB->delete_records_select('local_recompletion_fbv', "completed IN ($sql)", $params);
+        $DB->delete_records_select('local_recompletion_fbc', "id IN ($sql)", $params);
 
         $sql = "SELECT rc.id
                   FROM {local_recompletion_hvp} rc

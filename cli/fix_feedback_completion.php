@@ -33,7 +33,7 @@ require_once($CFG->libdir . '/clilib.php');
 require_once($CFG->libdir . '/completionlib.php');
 
 [$options, $unrecognised] = cli_get_params(
-    ['help' => false, 'courseid' => '', 'execute' => false],
+    ['help' => false, 'courseid' => '', 'userids' => '', 'execute' => false],
     ['h' => 'help']
 );
 
@@ -44,20 +44,28 @@ if ($unrecognised) {
 if ($options['help'] || $options['courseid'] === '') {
     echo "Reset feedback responses of users whose feedback completion was left inconsistent by a recompletion reset.
 
-A user is affected when the feedback has the 'Submit feedback' completion rule, the user has a response, and
-the user's activity completion record is missing or incomplete. Their responses are archived to
-local_recompletion_fbc/local_recompletion_fbv and then deleted.
+A user is affected when the feedback uses automatic completion tracking with the 'Submit feedback' rule, the user
+has a response, and the user's activity completion record is missing or incomplete.
+
+To make sure only users that were reset are changed, a recompletion reset of the user in the course must be found
+in the standard log, and only the responses submitted before that reset are removed. Users without a logged reset
+are listed but skipped, review them and pass their ids with --userids to include them.
+
+The responses are archived to local_recompletion_fbc/local_recompletion_fbv and then deleted.
 
 By default this is a dry run and nothing is changed.
 
 Options:
 -h, --help          Print out this help
 --courseid=LIST     Comma separated list of course ids, or 'all' for every course with recompletion enabled
+--userids=LIST      Comma separated list of user ids. Only these users are changed, and a logged reset is not required
+                    (all their responses to the feedback are removed). Use after reviewing the dry run.
 --execute           Archive and delete the responses (without this a dry run is performed)
 
 Example:
 \$ sudo -u www-data /usr/bin/php local/recompletion/cli/fix_feedback_completion.php --courseid=12,15
 \$ sudo -u www-data /usr/bin/php local/recompletion/cli/fix_feedback_completion.php --courseid=12,15 --execute
+\$ sudo -u www-data /usr/bin/php local/recompletion/cli/fix_feedback_completion.php --courseid=12 --userids=42,57 --execute
 ";
     exit(0);
 }
@@ -76,6 +84,7 @@ if (empty($courseids)) {
 }
 
 $execute = !empty($options['execute']);
+$reviewedusers = array_filter(array_map('intval', explode(',', (string) $options['userids'])));
 cli_heading($execute ? 'Fixing feedback completion' : 'Fixing feedback completion (dry run, use --execute to apply)');
 
 $total = 0;
@@ -96,31 +105,55 @@ foreach ($courseids as $courseid) {
               FROM {course_modules} cm
               JOIN {modules} m ON m.id = cm.module AND m.name = 'feedback'
               JOIN {feedback} f ON f.id = cm.instance
-             WHERE cm.course = :course AND cm.deletioninprogress = 0 AND cm.completion > 0 AND f.completionsubmit = 1";
-    $feedbacks = $DB->get_records_sql($sql, ['course' => $courseid]);
+             WHERE cm.course = :course AND cm.deletioninprogress = 0 AND cm.completion = :tracking
+                   AND f.completionsubmit = 1";
+    $feedbacks = $DB->get_records_sql($sql, ['course' => $courseid, 'tracking' => COMPLETION_TRACKING_AUTOMATIC]);
 
     foreach ($feedbacks as $fb) {
-        // Users with a response but a missing or incomplete activity completion record.
-        $sql = "SELECT DISTINCT fc.userid
+        // Users with a response but a missing or incomplete activity completion record, with the time of their
+        // first response and of their last recompletion reset in this course.
+        $sql = "SELECT fc.userid, MIN(fc.timemodified) AS firstresponse,
+                       (SELECT MAX(l.timecreated)
+                          FROM {logstore_standard_log} l
+                         WHERE l.eventname = :eventname AND l.courseid = :logcourse AND l.relateduserid = fc.userid) AS resettime
                   FROM {feedback_completed} fc
                   JOIN {user} u ON u.id = fc.userid AND u.deleted = 0
              LEFT JOIN {course_modules_completion} cmc ON cmc.coursemoduleid = :cmid AND cmc.userid = fc.userid
                  WHERE fc.feedback = :feedbackid AND fc.userid > 0
-                       AND (cmc.id IS NULL OR cmc.completionstate = :incomplete)";
-        $userids = $DB->get_fieldset_sql($sql, [
+                       AND (cmc.id IS NULL OR cmc.completionstate = :incomplete)
+              GROUP BY fc.userid
+              ORDER BY fc.userid";
+        $users = $DB->get_records_sql($sql, [
+            'eventname' => '\\local_recompletion\\event\\completion_reset',
+            'logcourse' => $courseid,
             'cmid' => $fb->cmid,
             'feedbackid' => $fb->feedbackid,
             'incomplete' => COMPLETION_INCOMPLETE,
         ]);
+        if (!empty($reviewedusers)) {
+            $users = array_intersect_key($users, array_flip($reviewedusers));
+        }
 
-        mtrace("Course $courseid, feedback '{$fb->name}' (cmid {$fb->cmid}): " . count($userids) . ' affected user(s)');
-        foreach ($userids as $userid) {
+        mtrace("Course $courseid, feedback '{$fb->name}' (cmid {$fb->cmid}): " . count($users) . ' candidate user(s)');
+        foreach ($users as $userid => $user) {
+            // Responses submitted after the logged reset are not removed. Explicitly listed users are always processed.
+            $reviewed = in_array($userid, $reviewedusers);
+            $before = 0;
+            if (!$reviewed) {
+                if (empty($user->resettime) || $user->resettime < $user->firstresponse) {
+                    mtrace("  user $userid: skipped, no recompletion reset logged after the response");
+                    continue;
+                }
+                $before = (int) $user->resettime;
+            }
+
             if ($execute) {
                 $removed = \local_recompletion\plugins\mod_feedback::delete_user_responses(
                     $userid,
                     $courseid,
                     true,
-                    [$fb->feedbackid]
+                    [$fb->feedbackid],
+                    $before
                 );
                 mtrace("  user $userid: archived and removed $removed response(s)");
             } else {

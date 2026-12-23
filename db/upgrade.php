@@ -1323,6 +1323,7 @@ function xmldb_local_recompletion_upgrade($oldversion) {
         $table->add_field('tmp_completed', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
         $table->add_field('value', XMLDB_TYPE_TEXT, null, null, XMLDB_NOTNULL, null, null);
         $table->add_field('course', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('itemname', XMLDB_TYPE_CHAR, '255', null, XMLDB_NOTNULL, null, null);
         $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
         $table->add_index('course', XMLDB_INDEX_NOTUNIQUE, ['course']);
         $table->add_index('completed', XMLDB_INDEX_NOTUNIQUE, ['completed']);

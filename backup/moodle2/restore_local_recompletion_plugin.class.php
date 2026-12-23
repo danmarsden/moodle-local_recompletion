@@ -32,9 +32,6 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class restore_local_recompletion_plugin extends restore_local_plugin {
-    /** @var array Map of original feedback_completed ids to restored local_recompletion_fbc ids. */
-    protected $feedbackcompletedmap = [];
-
     /**
      * Returns the paths to be handled by the plugin at course level.
      */
@@ -283,15 +280,13 @@ class restore_local_recompletion_plugin extends restore_local_plugin {
         global $DB;
 
         $data = (object) $data;
-        $oldcompletedid = $data->originalcompletedid;
+        $oldid = $data->id;
         $data->course = $this->task->get_courseid();
         $data->userid = $this->get_mappingid('user', $data->userid);
-        $data->originalcompletedid = 0;
 
         $newid = $DB->insert_record('local_recompletion_fbc', $data);
-        // Link archived values to the new record, originalcompletedid points to the record itself.
-        $DB->set_field('local_recompletion_fbc', 'originalcompletedid', $newid, ['id' => $newid]);
-        $this->feedbackcompletedmap[$oldcompletedid] = $newid;
+        // The mapping is used to link the answers, and to find the rows added by this restore afterwards.
+        $this->set_mapping('local_recompletion_fbc', $oldid, $newid);
     }
 
     /**
@@ -302,13 +297,16 @@ class restore_local_recompletion_plugin extends restore_local_plugin {
         global $DB;
 
         $data = (object) $data;
-        if (!isset($this->feedbackcompletedmap[$data->completed])) {
+        $oldid = $data->id;
+        $data->completed = $this->get_mappingid('local_recompletion_fbc', $data->completed);
+        if (empty($data->completed)) {
+            // The archived response is not part of this backup.
             return;
         }
         $data->course = $this->task->get_courseid();
-        $data->completed = $this->feedbackcompletedmap[$data->completed];
 
-        $DB->insert_record('local_recompletion_fbv', $data);
+        $newid = $DB->insert_record('local_recompletion_fbv', $data);
+        $this->set_mapping('local_recompletion_fbv', $oldid, $newid);
     }
 
     /**
@@ -507,20 +505,35 @@ class restore_local_recompletion_plugin extends restore_local_plugin {
         }
         $rcm->close();
 
-        // Fix feedback responses.
-        $rcm = $DB->get_recordset('local_recompletion_fbc', ['course' => $this->task->get_courseid()]);
-        foreach ($rcm as $rc) {
-            $rc->feedback = $this->get_mappingid('feedback', $rc->feedback);
-            $DB->update_record('local_recompletion_fbc', $rc);
+        // Fix feedback responses, only the rows added by this restore. Archived rows that were already in the course
+        // use ids of this site and must not be remapped.
+        $restoreid = $this->get_restoreid();
+        $fbcids = $DB->get_fieldset_select(
+            'backup_ids_temp',
+            'newitemid',
+            'backupid = ? AND itemname = ?',
+            [$restoreid, 'local_recompletion_fbc']
+        );
+        foreach ($fbcids as $fbcid) {
+            $rc = $DB->get_record('local_recompletion_fbc', ['id' => $fbcid]);
+            if ($rc) {
+                $rc->feedback = $this->get_mappingid('feedback', $rc->feedback);
+                $DB->update_record('local_recompletion_fbc', $rc);
+            }
         }
-        $rcm->close();
-
-        $rcm = $DB->get_recordset('local_recompletion_fbv', ['course' => $this->task->get_courseid()]);
-        foreach ($rcm as $rc) {
-            $rc->item = $this->get_mappingid('feedback_item', $rc->item);
-            $DB->update_record('local_recompletion_fbv', $rc);
+        $fbvids = $DB->get_fieldset_select(
+            'backup_ids_temp',
+            'newitemid',
+            'backupid = ? AND itemname = ?',
+            [$restoreid, 'local_recompletion_fbv']
+        );
+        foreach ($fbvids as $fbvid) {
+            $rc = $DB->get_record('local_recompletion_fbv', ['id' => $fbvid]);
+            if ($rc) {
+                $rc->item = $this->get_mappingid('feedback_item', $rc->item);
+                $DB->update_record('local_recompletion_fbv', $rc);
+            }
         }
-        $rcm->close();
 
         // Fix hvp attempts.
         $rcm = $DB->get_recordset('local_recompletion_hvp', ['course' => $this->task->get_courseid()]);

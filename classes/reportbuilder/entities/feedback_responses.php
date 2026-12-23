@@ -40,7 +40,6 @@ class feedback_responses extends base {
         return [
             'local_recompletion_fbv',
             'local_recompletion_fbc',
-            'feedback_item',
         ];
     }
 
@@ -56,6 +55,8 @@ class feedback_responses extends base {
     /**
      * Get the join to the archived response (local_recompletion_fbc) for the archived answers table.
      *
+     * The answers are linked to the archived response by its id.
+     *
      * Other entities of the datasource use this to join through the response, for example to find the user.
      *
      * @return string
@@ -65,7 +66,7 @@ class feedback_responses extends base {
         $responses = $this->get_table_alias('local_recompletion_fbc');
 
         return "JOIN {local_recompletion_fbc} {$responses}
-                     ON {$responses}.originalcompletedid = {$values}.completed AND {$responses}.course = {$values}.course";
+                     ON {$responses}.id = {$values}.completed";
     }
 
     /**
@@ -74,12 +75,7 @@ class feedback_responses extends base {
      * @return \core_reportbuilder\local\entities\base
      */
     public function initialise(): base {
-        $values = $this->get_table_alias('local_recompletion_fbv');
-        $items = $this->get_table_alias('feedback_item');
-
         $this->add_join($this->get_response_join());
-        // The question may have been deleted since the response was archived.
-        $this->add_join("LEFT JOIN {feedback_item} {$items} ON {$items}.id = {$values}.item");
 
         foreach ($this->get_all_columns() as $column) {
             $this->add_column($column);
@@ -96,7 +92,6 @@ class feedback_responses extends base {
     protected function get_all_columns(): array {
         $values = $this->get_table_alias('local_recompletion_fbv');
         $responses = $this->get_table_alias('local_recompletion_fbc');
-        $items = $this->get_table_alias('feedback_item');
 
         // Feedback activity.
         $columns[] = (new column(
@@ -136,13 +131,14 @@ class feedback_responses extends base {
         ))
             ->add_joins($this->get_joins())
             ->set_type(column::TYPE_TEXT)
-            ->add_fields("{$items}.name, {$values}.item")
-            ->set_is_sortable(true, ["{$items}.position", "{$values}.item"])
+            ->add_fields("{$values}.itemname, {$values}.item")
+            ->set_is_sortable(true, ["{$values}.item"])
             ->add_callback(static function ($value, $row): string {
-                if ($value === null) {
-                    // Question no longer exists.
+                if ($value === null || $value === '') {
+                    // The question did not exist any more when the answer was archived.
                     return get_string('questiondeleted', 'local_recompletion', $row->item);
                 }
+                // The question text as it was when the answer was archived.
                 return format_string(strip_tags($value));
             });
 
@@ -155,7 +151,8 @@ class feedback_responses extends base {
             ->add_joins($this->get_joins())
             ->set_type(column::TYPE_TEXT)
             ->add_field("{$values}.value")
-            ->set_is_sortable(true)
+            // The answer is a TEXT column, sorting on it is not supported by all databases.
+            ->set_is_sortable(false)
             ->add_callback(static fn($value): string => s((string) $value));
 
         // Time the feedback was submitted.

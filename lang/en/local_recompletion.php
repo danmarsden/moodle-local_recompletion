@@ -227,6 +227,7 @@ $string['privacy:metadata:local_recompletion_fbc'] = 'Archive of feedback respon
 $string['privacy:metadata:local_recompletion_fbc:feedback'] = 'The Feedback ID of the archived feedback response';
 $string['privacy:metadata:local_recompletion_fbv'] = 'Archive of feedback response values';
 $string['privacy:metadata:local_recompletion_fbv:item'] = 'The Feedback item ID of the archived value';
+$string['privacy:metadata:local_recompletion_fbv:itemname'] = 'The question text when the answer was archived';
 $string['privacy:metadata:local_recompletion_fbv:value'] = 'The answer given to the Feedback item';
 $string['privacy:metadata:local_recompletion_cha'] = 'Archive of choice answers';
 $string['privacy:metadata:local_recompletion_cha:choiceid'] = 'The Choice ID of the Archive of choice answers';
