@@ -142,7 +142,8 @@ class mod_feedback {
 
         $modinfo = get_fast_modinfo($course, $userid);
         foreach ($modinfo->get_instances_of('feedback') as $cm) {
-            if (!$completion->is_enabled($cm)) {
+            // Manually tracked activities cannot be recalculated, Moodle only accepts complete or incomplete for them.
+            if ($completion->is_enabled($cm) != COMPLETION_TRACKING_AUTOMATIC) {
                 continue;
             }
             if ($DB->record_exists('feedback_completed', ['feedback' => $cm->instance, 'userid' => $userid])) {
@@ -154,13 +155,23 @@ class mod_feedback {
     /**
      * Delete (and optionally archive) the feedback responses of a user in a course.
      *
+     * The archived answers are linked to the archived response by its own id (local_recompletion_fbc.id), the
+     * original feedback_completed id is only kept for information.
+     *
      * @param int $userid - user id
      * @param int $courseid - course id
      * @param bool $archive - archive the completed responses before deleting them.
      * @param int[] $feedbackids - limit to these feedback ids, empty for all feedbacks in the course.
+     * @param int $submittedbefore - only remove responses last modified at or before this time, 0 for any time.
      * @return int Number of completed responses removed.
      */
-    public static function delete_user_responses(int $userid, int $courseid, bool $archive, array $feedbackids = []): int {
+    public static function delete_user_responses(
+        int $userid,
+        int $courseid,
+        bool $archive,
+        array $feedbackids = [],
+        int $submittedbefore = 0
+    ): int {
         global $DB;
 
         $params = ['userid' => $userid, 'course' => $courseid];
@@ -170,34 +181,73 @@ class mod_feedback {
             $selectsql .= " AND feedback $insql";
             $params += $inparams;
         }
+        if (!empty($submittedbefore)) {
+            $selectsql .= ' AND timemodified <= :submittedbefore';
+            $params['submittedbefore'] = $submittedbefore;
+        }
 
+        $transaction = $DB->start_delegated_transaction();
+
+        // Only the rows read here are removed, a response submitted while this runs is left alone.
         $completeds = $DB->get_records_select('feedback_completed', $selectsql, $params);
         foreach ($completeds as $completedid => $completed) {
             if ($archive) {
-                $values = $DB->get_records('feedback_value', ['completed' => $completedid]);
-                foreach ($values as $valueid => $unused) {
-                    // Add courseid to records to help with restore process.
-                    $values[$valueid]->course = $courseid;
-                }
-                if (!empty($values)) {
-                    $DB->insert_records('local_recompletion_fbv', $values);
-                }
-                $completed->originalcompletedid = $completedid;
-                $completed->course = $courseid;
-                unset($completed->id);
-                $DB->insert_record('local_recompletion_fbc', $completed);
+                self::archive_response($completed, $courseid);
             }
             $DB->delete_records('feedback_value', ['completed' => $completedid]);
         }
-        $DB->delete_records_select('feedback_completed', $selectsql, $params);
+        if (!empty($completeds)) {
+            [$insql, $inparams] = $DB->get_in_or_equal(array_keys($completeds));
+            $DB->delete_records_select('feedback_completed', "id $insql", $inparams);
+        }
 
         // Unfinished responses are not archived.
-        $tmps = $DB->get_records_select('feedback_completedtmp', $selectsql, $params, '', 'id');
-        foreach ($tmps as $tmp) {
-            $DB->delete_records('feedback_valuetmp', ['completed' => $tmp->id]);
+        if (empty($submittedbefore)) {
+            $tmpids = array_keys($DB->get_records_select('feedback_completedtmp', $selectsql, $params, '', 'id'));
+            if (!empty($tmpids)) {
+                [$insql, $inparams] = $DB->get_in_or_equal($tmpids);
+                $DB->delete_records_select('feedback_valuetmp', "completed $insql", $inparams);
+                $DB->delete_records_select('feedback_completedtmp', "id $insql", $inparams);
+            }
         }
-        $DB->delete_records_select('feedback_completedtmp', $selectsql, $params);
+
+        $transaction->allow_commit();
 
         return count($completeds);
+    }
+
+    /**
+     * Archive a completed response and its answers.
+     *
+     * @param \stdClass $completed - feedback_completed record.
+     * @param int $courseid - course id.
+     */
+    protected static function archive_response(\stdClass $completed, int $courseid): void {
+        global $DB;
+
+        $values = $DB->get_records('feedback_value', ['completed' => $completed->id]);
+
+        $archived = clone $completed;
+        $archived->originalcompletedid = $completed->id;
+        $archived->course = $courseid;
+        unset($archived->id);
+        $archivedid = $DB->insert_record('local_recompletion_fbc', $archived);
+
+        if (empty($values)) {
+            return;
+        }
+
+        // Keep the question text, the question can be changed or deleted after the response was archived.
+        $itemnames = $DB->get_records_list('feedback_item', 'id', array_column($values, 'item'), '', 'id, name');
+        $records = [];
+        foreach ($values as $value) {
+            $record = clone $value;
+            unset($record->id);
+            $record->completed = $archivedid;
+            $record->course = $courseid;
+            $record->itemname = isset($itemnames[$value->item]) ? $itemnames[$value->item]->name : '';
+            $records[] = $record;
+        }
+        $DB->insert_records('local_recompletion_fbv', $records);
     }
 }

@@ -31,6 +31,15 @@ use local_recompletion\plugins\mod_feedback;
  */
 final class archived_feedback_responses_test extends core_reportbuilder_testcase {
     /**
+     * Set up.
+     */
+    public function setUp(): void {
+        parent::setUp();
+        global $CFG;
+        require_once($CFG->dirroot . '/mod/feedback/lib.php');
+    }
+
+    /**
      * Create a feedback with one question, answered by a user, then reset (archive) the user responses.
      *
      * @param \stdClass $course
@@ -134,5 +143,38 @@ final class archived_feedback_responses_test extends core_reportbuilder_testcase
         $this->datasource_stress_test_columns(archived_feedback_responses::class);
         $this->datasource_stress_test_columns_aggregation(archived_feedback_responses::class);
         $this->datasource_stress_test_conditions(archived_feedback_responses::class, 'feedback_responses:answer');
+    }
+
+    /**
+     * The report shows the question text as it was when the answer was archived.
+     */
+    public function test_datasource_question_snapshot(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        $course = $this->getDataGenerator()->create_course();
+        $user = $this->getDataGenerator()->create_user();
+        $feedback = $this->create_archived_response($course, FEEDBACK_ANONYMOUS_NO, $user, 'Great');
+
+        // Change the question after the answer was archived, then delete it.
+        $item = $DB->get_record('feedback_item', ['feedback' => $feedback->id], '*', MUST_EXIST);
+        $DB->set_field('feedback_item', 'name', 'A completely different question', ['id' => $item->id]);
+
+        /** @var \core_reportbuilder_generator $generator */
+        $generator = $this->getDataGenerator()->get_plugin_generator('core_reportbuilder');
+        $report = $generator->create_report([
+            'name' => 'Feedback archive',
+            'source' => archived_feedback_responses::class,
+            'default' => 1,
+        ]);
+
+        $content = array_map('array_values', $this->get_custom_report_content($report->get('id')));
+        $this->assertEquals('How was the course?', $content[0][3]);
+
+        $DB->delete_records('feedback_item', ['id' => $item->id]);
+        $content = array_map('array_values', $this->get_custom_report_content($report->get('id')));
+        $this->assertEquals('How was the course?', $content[0][3]);
     }
 }

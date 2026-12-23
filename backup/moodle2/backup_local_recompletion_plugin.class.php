@@ -233,7 +233,7 @@ class backup_local_recompletion_plugin extends backup_local_plugin {
 
         $feedbackvalues = new backup_nested_element('feedbackvalues');
         $feedbackvalue = new backup_nested_element('feedbackvalue', ['id'], [
-            'course_id', 'item', 'completed', 'tmp_completed', 'value']);
+            'course_id', 'item', 'completed', 'tmp_completed', 'value', 'itemname']);
 
         $recompletion->add_child($feedbackvalues);
         $feedbackvalues->add_child($feedbackvalue);

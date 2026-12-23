@@ -33,6 +33,7 @@ final class mod_feedback_test extends \advanced_testcase {
         parent::setUp();
         global $CFG;
         require_once($CFG->dirroot . '/local/recompletion/locallib.php');
+        require_once($CFG->dirroot . '/mod/feedback/lib.php');
         $this->resetAfterTest();
     }
 
@@ -69,6 +70,24 @@ final class mod_feedback_test extends \advanced_testcase {
     protected function create_response(\stdClass $feedback, \stdClass $user): int {
         global $DB;
 
+        $item = $DB->get_record('feedback_item', ['feedback' => $feedback->id, 'position' => 1]);
+        if (!$item) {
+            $item = (object) [
+                'feedback' => $feedback->id,
+                'template' => 0,
+                'name' => 'Question for ' . $feedback->id,
+                'label' => '',
+                'presentation' => '',
+                'typ' => 'textfield',
+                'hasvalue' => 1,
+                'position' => 1,
+                'required' => 0,
+                'dependitem' => 0,
+                'dependvalue' => '',
+                'options' => '',
+            ];
+            $item->id = $DB->insert_record('feedback_item', $item);
+        }
         $completedid = $DB->insert_record('feedback_completed', (object) [
             'feedback' => $feedback->id,
             'userid' => $user->id,
@@ -79,7 +98,7 @@ final class mod_feedback_test extends \advanced_testcase {
         ]);
         $DB->insert_record('feedback_value', (object) [
             'course_id' => 0,
-            'item' => 1,
+            'item' => $item->id,
             'completed' => $completedid,
             'tmp_completed' => 0,
             'value' => 'Answer ' . $user->id,
@@ -95,7 +114,7 @@ final class mod_feedback_test extends \advanced_testcase {
         ]);
         $DB->insert_record('feedback_valuetmp', (object) [
             'course_id' => 0,
-            'item' => 1,
+            'item' => $item->id,
             'completed' => $tmpid,
             'tmp_completed' => 0,
             'value' => 'Draft ' . $user->id,
@@ -134,10 +153,12 @@ final class mod_feedback_test extends \advanced_testcase {
         $this->assertEquals($targetcompletedid, $archived->originalcompletedid);
         $this->assertEquals($feedback->id, $archived->feedback);
         $this->assertEquals($course->id, $archived->course);
-        $values = $DB->get_records('local_recompletion_fbv', ['completed' => $targetcompletedid]);
+        // The answers are linked to the archived response by its own id.
+        $values = $DB->get_records('local_recompletion_fbv', ['completed' => $archived->id]);
         $this->assertCount(1, $values);
         $this->assertEquals('Answer ' . $target->id, reset($values)->value);
         $this->assertEquals($course->id, reset($values)->course);
+        $this->assertEquals('Question for ' . $feedback->id, reset($values)->itemname);
         $this->assertEquals(0, $DB->count_records('local_recompletion_fbc', ['userid' => $other->id]));
     }
 
@@ -298,5 +319,84 @@ final class mod_feedback_test extends \advanced_testcase {
         $this->assertEquals(COMPLETION_INCOMPLETE, $completion->get_data($cm, false, $user->id)->completionstate);
         $this->assertEquals(0, $DB->count_records('feedback_completed', ['userid' => $user->id]));
         $this->assertEquals(1, $DB->count_records('local_recompletion_fbc', ['userid' => $user->id]));
+    }
+
+    /**
+     * Archived answers are linked by the archive id, so ids of live responses cannot mix up answers.
+     */
+    public function test_archive_links_answers_by_archive_id(): void {
+        global $DB;
+
+        $course = $this->getDataGenerator()->create_course();
+        $feedback = $this->create_feedback($course);
+        $user1 = $this->getDataGenerator()->create_user();
+        $user2 = $this->getDataGenerator()->create_user();
+
+        // Make the live ids differ from the archive ids, and make an archive id equal to a later live id.
+        $DB->insert_record('local_recompletion_fbc', (object) [
+            'originalcompletedid' => 999,
+            'feedback' => $feedback->id,
+            'userid' => $user1->id,
+            'timemodified' => time(),
+            'course' => $course->id,
+        ]);
+        $completed1 = $this->create_response($feedback, $user1);
+        $completed2 = $this->create_response($feedback, $user2);
+
+        mod_feedback::delete_user_responses($user1->id, $course->id, true);
+        mod_feedback::delete_user_responses($user2->id, $course->id, true);
+
+        foreach ([[$user1, $completed1], [$user2, $completed2]] as [$user, $completedid]) {
+            $archived = $DB->get_record('local_recompletion_fbc', [
+                'userid' => $user->id,
+                'originalcompletedid' => $completedid,
+            ], '*', MUST_EXIST);
+            $values = $DB->get_records('local_recompletion_fbv', ['completed' => $archived->id]);
+            $this->assertCount(1, $values);
+            $this->assertEquals('Answer ' . $user->id, reset($values)->value);
+        }
+    }
+
+    /**
+     * Only responses submitted before the given time are removed.
+     */
+    public function test_delete_user_responses_submitted_before(): void {
+        global $DB;
+
+        $course = $this->getDataGenerator()->create_course();
+        $feedback = $this->create_feedback($course);
+        $user = $this->getDataGenerator()->create_user();
+        $old = $this->create_response($feedback, $user);
+        $new = $this->create_response($feedback, $user);
+        $DB->set_field('feedback_completed', 'timemodified', 1000, ['id' => $old]);
+        $DB->set_field('feedback_completed', 'timemodified', 3000, ['id' => $new]);
+
+        $removed = mod_feedback::delete_user_responses($user->id, $course->id, true, [], 2000);
+
+        $this->assertEquals(1, $removed);
+        $this->assertFalse($DB->record_exists('feedback_completed', ['id' => $old]));
+        $this->assertTrue($DB->record_exists('feedback_completed', ['id' => $new]));
+        $this->assertTrue($DB->record_exists('feedback_value', ['completed' => $new]));
+    }
+
+    /**
+     * A reset must not fail for a manually tracked feedback, Moodle cannot recalculate those.
+     */
+    public function test_reset_with_manual_completion_tracking(): void {
+        global $DB;
+
+        $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $feedback = $this->getDataGenerator()->create_module('feedback', [
+            'course' => $course->id,
+            'completion' => COMPLETION_TRACKING_MANUAL,
+            'completionsubmit' => 1,
+        ]);
+        $user = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($user->id, $course->id, 'student');
+        $this->create_response($feedback, $user);
+
+        $this->reset_user($course, $user, LOCAL_RECOMPLETION_NOTHING);
+
+        $this->assertEquals(1, $DB->count_records('feedback_completed', ['userid' => $user->id]));
     }
 }
